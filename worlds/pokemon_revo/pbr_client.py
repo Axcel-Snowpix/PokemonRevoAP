@@ -123,6 +123,8 @@ AP_DAMAGE_LINK_KEY = "pbr_damage_link_%i"
 AP_DAMAGE_LINK_GROUP_KEY = "pbr_damage_link_group_%i"
 AP_PKMN_QUEUE_KEY = "pbr_pkmn_queue_%i"
 AP_PKMN_QUEUE_IDXS_KEY = "pbr_pkmn_queue_idxs_%i"
+AP_WAITING_FOR_TRADE_KEY = "pbr_waiting_for_wonder_trade_%i"
+AP_QUEUED_RECEIVED_TRADE_KEY = "pbr_queued_received_trade_%i"
 
 
 class PBRCommandProcessor(SuperCommandProcessor):
@@ -309,7 +311,7 @@ class PBRCommandProcessor(SuperCommandProcessor):
                     break
                 elif answer in ["I","INFO","INFORMATION"]:
                     id_to_move = {v: k for k, v in move_to_id.items()}
-                    logger.info(f"""Nickname: {pkmn.nickname} | Species: {species} | Gender: {bit_to_gender[pkmn.flagsB >> 5 & 3]}
+                    logger.info(f"""Nickname: {pkmn.nickname} | Species: {species} | Gender: {bit_to_gender[(pkmn.flagsB >> 5) & 3]}
 Type 1: {id_to_type[pokemon_data[pkmn.species]['type1']]} | Type 2: {id_to_type[pokemon_data[pkmn.species]['type2']]}
 Ability: {id_to_ability[pkmn.ability]} | Item: {id_to_item[pkmn.held_item]} | Nature: {id_to_nature[(pkmn.personality_value % 100) % 25]}
 Moves: {id_to_move[pkmn.move1]}/{id_to_move[pkmn.move2]}/{id_to_move[pkmn.move3]}/{id_to_move[pkmn.move4]}
@@ -367,16 +369,20 @@ EVs: {pkmn.hp_ev}/{pkmn.atk_ev}/{pkmn.def_ev}/{pkmn.spa_ev}/{pkmn.spd_ev}/{pkmn.
             while True:
                 answer = (await self.ctx.console_input()).upper()
                 if answer in ["Y","YES"]:
+                    logger.info(f"Sending {pkmn.nickname} to Wonder Trade...")
+                    await wonder_trade_send(self.ctx, pkmn.build_wonder_trade_json())
+                    logger.info(f"{pkmn.nickname} was sent to Wonder Trade! You'll be notified when a trade has been found.")
                     dme.write_bytes(save_file_address + pkmn_offset, 0x0.to_bytes(PKMN_SIZE, byteorder="big"))
-                    # TODO: Actually send the Pokémon to Wonder Trade.
-                    logger.info(f"{pkmn.nickname} was sent to Wonder Trade!")
+                    self.ctx.waiting_for_wonder_trade = True
+                    waiting_for_trade_key = AP_WAITING_FOR_TRADE_KEY % self.ctx.slot
+                    Utils.async_start(self.ctx.update_server_variable(waiting_for_trade_key, self.ctx.waiting_for_wonder_trade))
                     break
                 elif answer in ["N","NO"]:
                     logger.info(f"Cancelling Wonder Trade. {pkmn.nickname} was not sent out.")
                     break
                 elif answer in ["I","INFO","INFORMATION"]:
                     id_to_move = {v: k for k, v in move_to_id.items()}
-                    logger.info(f"""Nickname: {pkmn.nickname} | Species: {species} | Gender: {bit_to_gender[pkmn.flagsB >> 5 & 3]}
+                    logger.info(f"""Nickname: {pkmn.nickname} | Species: {species} | Gender: {bit_to_gender[(pkmn.flagsB >> 5) & 3]}
 Type 1: {id_to_type[pokemon_data[pkmn.species]['type1']]} | Type 2: {id_to_type[pokemon_data[pkmn.species]['type2']]}
 Ability: {id_to_ability[pkmn.ability]} | Item: {id_to_item[pkmn.held_item]} | Nature: {id_to_nature[(pkmn.personality_value % 100) % 25]}
 Moves: {id_to_move[pkmn.move1]}/{id_to_move[pkmn.move2]}/{id_to_move[pkmn.move3]}/{id_to_move[pkmn.move4]}
@@ -387,6 +393,45 @@ EVs: {pkmn.hp_ev}/{pkmn.atk_ev}/{pkmn.def_ev}/{pkmn.spa_ev}/{pkmn.spd_ev}/{pkmn.
                 else:
                     logger.info("Error: Please answer with \"Y\", \"N\" or \"I\".")
                     continue
+
+    def _cmd_receive_wonder_trade(self) -> None:
+        """
+        Receive a Pokémon from Wonder Trade.
+        """
+        if isinstance(self.ctx, PBRContext):
+            if self.ctx.slot is None:
+                logger.info("Error: Please connect to a server first.")
+                return
+            elif not check_correct_save(self.ctx):
+                logger.info("Error: Please load into a save file made for this multiworld first.")
+                return
+            elif self.ctx.queued_received_trade is None:
+                logger.info("No Pokémon waiting to be received. Please wait to receive a Pokémon, or send one out if you haven't already.")
+                return
+            save_file_address = find_save_file_address()
+            box_idx = 0
+            slot_idx = 0
+            pkmn_slot_offset = 0
+            while box_idx < 18:
+                pkmn_slot_offset = 0x5f8 + PKMN_BOX_SIZE * box_idx + PKMN_SIZE * slot_idx
+                if int.from_bytes(dme.read_bytes(save_file_address + pkmn_slot_offset, PKMN_SIZE), byteorder="big") == 0:
+                    break
+                else:
+                    pkmn_slot_offset = 0
+                    slot_idx += 1
+                    if slot_idx > 29:
+                        box_idx += 1
+                        slot_idx = 0
+            if pkmn_slot_offset == 0:
+                logger.info("Error: All boxes are full. Please release a Pokémon before trying again.")
+                return
+            pkmn = Gen4Pokemon.create_from_wonder_trade_json(self.ctx.queued_received_trade)
+            dme.write_bytes(save_file_address + pkmn_slot_offset, pkmn.build_binary())
+            logger.info(f"{pkmn.nickname} was received from Wonder Trade!")
+            self.ctx.queued_received_trade = None
+            queue_receive_trade_key = AP_QUEUED_RECEIVED_TRADE_KEY % self.ctx.slot
+            Utils.async_start(self.ctx.update_server_variable(queue_receive_trade_key, self.ctx.queued_received_trade))
+
 
 class PBRContext(SuperContext):
     """
@@ -414,6 +459,12 @@ class PBRContext(SuperContext):
     correct_save: bool = False
     pkmn_queue: list = []
     pkmn_queue_idxs: list = []
+    waiting_for_wonder_trade: bool = False
+    wonder_trade_update_event: asyncio.Event = asyncio.Event()
+    latest_wonder_trade_reply: dict = {}
+    wonder_trade_cooldown: int = 5000
+    wonder_trade_cooldown_timer: int = 0
+    queued_received_trade: Optional[str] = None
 
     def __init__(self, server_address: Optional[str], password: Optional[str]) -> None:
         """
@@ -497,42 +548,52 @@ class PBRContext(SuperContext):
                 AP_DAMAGE_LINK_KEY % self.slot,
                 AP_PKMN_QUEUE_KEY % self.slot,
                 AP_PKMN_QUEUE_IDXS_KEY % self.slot,
+                AP_WAITING_FOR_TRADE_KEY % self.slot,
+                AP_QUEUED_RECEIVED_TRADE_KEY % self.slot,
             ]
             for key in keys:
                 Utils.async_start(self.send_msgs([{"cmd": "Get", "keys": [key]}]))
+            Utils.async_start(self.send_msgs([{
+                "cmd": "SetNotify",
+                "keys": [f"pokemon_wonder_trades_{self.team}"],
+            }, {
+                "cmd": "Set",
+                "key": f"pokemon_wonder_trades_{self.team}",
+                "default": {"_lock": 0},
+                "operations": [{"operation": "default", "value": None}]  # value is ignored
+            }]))
         elif cmd == "Retrieved":
             requested_keys_dict = args["keys"]
             if self.slot is not None:
                 keys = {
-                    AP_COLOSSEUMS_CLEARED_KEY % self.slot: {"slot_data": None},
-                    AP_ITEM_QUEUE_KEY % self.slot: {"slot_data": None},
-                    AP_ITEM_QUEUE_IDXS_KEY % self.slot: {"slot_data": None},
-                    AP_DEATH_LINK_GROUP_KEY % self.slot: {"slot_data": self.slot_data["death_link_group"]},
-                    AP_DEATH_LINK_KEY % self.slot: {"slot_data": self.slot_data["death_link"]},
-                    AP_DEATH_LINK_MODE_KEY % self.slot: {"slot_data": self.slot_data["death_link_mode"]},
-                    AP_DAMAGE_LINK_GROUP_KEY % self.slot: {"slot_data": self.slot_data["damage_link_group"]},
-                    AP_DAMAGE_LINK_KEY % self.slot: {"slot_data": self.slot_data["damage_link"]},
-                    AP_PKMN_QUEUE_KEY % self.slot: {"slot_data": None},
-                    AP_PKMN_QUEUE_IDXS_KEY % self.slot: {"slot_data": None},
+                    AP_COLOSSEUMS_CLEARED_KEY % self.slot: {"default": []},
+                    AP_ITEM_QUEUE_KEY % self.slot: {"default": []},
+                    AP_ITEM_QUEUE_IDXS_KEY % self.slot: {"default": []},
+                    AP_DEATH_LINK_GROUP_KEY % self.slot: {"default": self.slot_data["death_link_group"]},
+                    AP_DEATH_LINK_KEY % self.slot: {"default": self.slot_data["death_link"]},
+                    AP_DEATH_LINK_MODE_KEY % self.slot: {"default": self.slot_data["death_link_mode"]},
+                    AP_DAMAGE_LINK_GROUP_KEY % self.slot: {"default": self.slot_data["damage_link_group"]},
+                    AP_DAMAGE_LINK_KEY % self.slot: {"default": self.slot_data["damage_link"]},
+                    AP_PKMN_QUEUE_KEY % self.slot: {"default": []},
+                    AP_PKMN_QUEUE_IDXS_KEY % self.slot: {"default": []},
+                    AP_WAITING_FOR_TRADE_KEY % self.slot: {"default": False},
+                    AP_QUEUED_RECEIVED_TRADE_KEY % self.slot: {"default": None},
                 }
                 for key, data in keys.items():
                     if key in requested_keys_dict:
                         value = requested_keys_dict[key]
                         if value is None:
-                            if data["slot_data"] is not None:
-                                Utils.async_start(self.update_server_variable(key, data["slot_data"]))
-                                if key == AP_DEATH_LINK_KEY % self.slot:
-                                    Utils.async_start(self.update_death_link(data["slot_data"]))
-                                elif key == AP_DEATH_LINK_GROUP_KEY % self.slot:
-                                    Utils.async_start(self.update_death_link_group(data["slot_data"]))
-                                elif key == AP_DEATH_LINK_MODE_KEY % self.slot:
-                                    self.death_link_mode = data["slot_data"]
-                                elif key == AP_DAMAGE_LINK_KEY % self.slot:
-                                    Utils.async_start(self.update_damage_link(data["slot_data"]))
-                                elif key == AP_DAMAGE_LINK_GROUP_KEY % self.slot:
-                                    Utils.async_start(self.update_damage_link_group(data["slot_data"]))
-                            else:
-                                Utils.async_start(self.update_server_variable(key, []))
+                            Utils.async_start(self.update_server_variable(key, data["default"]))
+                            if key == AP_DEATH_LINK_KEY % self.slot:
+                                Utils.async_start(self.update_death_link(data["default"]))
+                            elif key == AP_DEATH_LINK_GROUP_KEY % self.slot:
+                                Utils.async_start(self.update_death_link_group(data["default"]))
+                            elif key == AP_DEATH_LINK_MODE_KEY % self.slot:
+                                self.death_link_mode = data["default"]
+                            elif key == AP_DAMAGE_LINK_KEY % self.slot:
+                                Utils.async_start(self.update_damage_link(data["default"]))
+                            elif key == AP_DAMAGE_LINK_GROUP_KEY % self.slot:
+                                Utils.async_start(self.update_damage_link_group(data["default"]))
                         else:
                             if key == AP_COLOSSEUMS_CLEARED_KEY % self.slot:
                                 self.colosseums_cleared = value
@@ -544,6 +605,10 @@ class PBRContext(SuperContext):
                                 self.pkmn_queue = value
                             elif key == AP_PKMN_QUEUE_IDXS_KEY % self.slot:
                                 self.pkmn_queue_idxs = value
+                            elif key == AP_WAITING_FOR_TRADE_KEY % self.slot:
+                                self.waiting_for_wonder_trade = value
+                            elif key == AP_QUEUED_RECEIVED_TRADE_KEY % self.slot:
+                                self.queued_received_trade = value
                             elif key == AP_DEATH_LINK_KEY % self.slot:
                                 Utils.async_start(self.update_death_link(value))
                             elif key == AP_DEATH_LINK_GROUP_KEY % self.slot:
@@ -560,6 +625,10 @@ class PBRContext(SuperContext):
                 self.on_deathlink(args["data"])
             if f"SharedDamage{self.damage_link_group}" in tags and self.last_damage_link != args["data"]["time"]:
                 self.on_damagelink(args["data"])
+        elif cmd == "SetReply":
+            if args.get("key", "") == f"pokemon_wonder_trades_{self.team}":
+                self.latest_wonder_trade_reply = args
+                self.wonder_trade_update_event.set()
 
     def on_deathlink(self, data: dict[str, Any]) -> None:
         """
@@ -1242,7 +1311,6 @@ async def pkmn_queue(ctx: PBRContext) -> None:
         for i in range(1,len(ctx.pkmn_queue_idxs)):
             if ctx.pkmn_queue_idxs[i] < ctx.pkmn_queue_idxs[pkmn_idx]:
                 pkmn_idx = i
-    # Insert way of getting the Pokémon's data
     if ctx.pkmn_queue[pkmn_idx] == "Deoxys":
         species = mon_to_id["Deoxys-Normal"]
     elif ctx.pkmn_queue[pkmn_idx] == "Wormadam":
@@ -1340,7 +1408,6 @@ async def pkmn_queue(ctx: PBRContext) -> None:
         dp_met_loc=0x0BBA, # Faraway Place
         pokeball=pkmn_data["pokeball"],
         met_level=pkmn_data["lvl"] << 1, # OT Gender is also included, may want to do something about it.
-        hgss_pokeball=pkmn_data["pokeball"],
     )
     dme.write_bytes(save_file_address + pkmn_slot_offset, pkmn.build_binary())
     write_short(save_file_address + PKMN_EXPECTED_IDX_OFFSET, ctx.pkmn_queue_idxs[0])
@@ -1546,6 +1613,153 @@ async def check_damage(ctx: PBRContext) -> None:
         ctx.dmglink_pkmn_idx = 0
         ctx.pkmn_hp.clear()
 
+async def wonder_trade_acquire(ctx: PBRContext, keep_trying: bool = False) -> Optional[dict]:
+    """
+    Acquires a lock on the `pokemon_wonder_trades_{ctx.team}` key in
+    datastorage. Locking the key means you have exclusive access
+    to modifying the value until you unlock it or the key expires (5
+    seconds).
+
+    If `keep_trying` is `True`, it will keep trying to acquire the lock
+    until successful. Otherwise it will return `None` if it fails to
+    acquire the lock.
+
+    :return: Dict in the `pokemon_wonder_trades_{ctx.team}` key if successful,
+    `None` otherwise.
+    """
+    while not ctx.exit_event.is_set():
+        lock = int(time.time_ns() / 1000000)
+        message_uuid = str(Utils.get_unique_identifier())
+        await ctx.send_msgs([{
+            "cmd": "Set",
+            "key": f"pokemon_wonder_trades_{ctx.team}",
+            "default": {"_lock": 0},
+            "want_reply": True,
+            "operations": [{"operation": "update", "value": {"_lock": lock}}],
+            "uuid": message_uuid,
+        }])
+
+        ctx.wonder_trade_update_event.clear()
+        try:
+            await asyncio.wait_for(ctx.wonder_trade_update_event.wait(), 5)
+        except asyncio.TimeoutError:
+            if not keep_trying:
+                return None
+            continue
+
+        import copy
+        
+        reply = copy.deepcopy(ctx.latest_wonder_trade_reply)
+
+        # Make sure the most recently received update was triggered by our lock attempt
+        if reply.get("uuid", None) != message_uuid:
+            if not keep_trying:
+                return None
+            await asyncio.sleep(ctx.wonder_trade_cooldown)
+            continue
+
+        # Make sure the current value of the lock is what we set it to
+        # (I think this should theoretically never run)
+        if reply["value"]["_lock"] != lock:
+            if not keep_trying:
+                return None
+            await asyncio.sleep(ctx.wonder_trade_cooldown)
+            continue
+
+        # Make sure that the lock value we replaced is at least 5 seconds old
+        # If it was unlocked before our change, its value was 0 and it will look decades old
+        if lock - reply["original_value"]["_lock"] < 5000:
+            # Multiple clients trying to lock the key may get stuck in a loop of checking the lock
+            # by trying to set it, which will extend its expiration. So if we see that the lock was
+            # too new when we replaced it, we should wait for increasingly longer periods so that
+            # eventually the lock will expire and a client will acquire it.
+            ctx.wonder_trade_cooldown *= 2
+            ctx.wonder_trade_cooldown += random.randrange(0, 500)
+
+            if not keep_trying:
+                ctx.wonder_trade_cooldown_timer = ctx.wonder_trade_cooldown
+                return None
+            await asyncio.sleep(ctx.wonder_trade_cooldown)
+            continue
+
+        # We have the lock, reset the cooldown and return
+        ctx.wonder_trade_cooldown = 5000
+        return reply
+
+async def wonder_trade_send(ctx: PBRContext, data: str) -> None:
+    """
+    Sends a wonder trade pokemon to data storage.
+    """
+    reply = await wonder_trade_acquire(ctx, True)
+
+    wonder_trade_slot = 0
+    while str(wonder_trade_slot) in reply["value"]:
+        wonder_trade_slot += 1
+
+    save_file_address = find_save_file_address()
+    tid = dme.read_byte(save_file_address + 0x124E7) << 8
+    tid += dme.read_byte(save_file_address + 0x124E0)
+    sid = read_short(save_file_address + 0x124E5)
+    full_tid = (sid << 16) + tid
+
+    await ctx.send_msgs([{
+        "cmd": "Set",
+        "key": f"pokemon_wonder_trades_{ctx.team}",
+        "default": {"_lock": 0},
+        "operations": [{"operation": "update", "value": {
+            "_lock": 0,
+            str(wonder_trade_slot): (full_tid, data),
+        }}],
+    }])
+
+    return
+
+async def wonder_trade_receive(ctx: PBRContext) -> Optional[str]:
+    """
+    Tries to pop a pokemon out of the wonder trades. Returns `None` if
+    for some reason it can't immediately remove a compatible pokemon.
+    """
+    reply = await wonder_trade_acquire(ctx)
+
+    if reply is None:
+        return None
+
+    save_file_address = find_save_file_address()
+    tid = dme.read_byte(save_file_address + 0x124E7) << 8
+    tid += dme.read_byte(save_file_address + 0x124E0)
+    sid = read_short(save_file_address + 0x124E5)
+    full_tid = (sid << 16) + tid
+
+    candidate_slots = [
+        int(slot)
+        for slot in reply["value"]
+        if slot != "_lock" \
+            and reply["value"][slot][0] != full_tid \
+            and json.loads(reply["value"][slot][1])["species"] <= 493
+    ]
+
+    if len(candidate_slots) == 0:
+        await ctx.send_msgs([{
+            "cmd": "Set",
+            "key": f"pokemon_wonder_trades_{ctx.team}",
+            "default": {"_lock": 0},
+            "operations": [{"operation": "update", "value": {"_lock": 0}}],
+        }])
+        return None
+
+    wonder_trade_slot = max(candidate_slots)
+
+    await ctx.send_msgs([{
+        "cmd": "Set",
+        "key": f"pokemon_wonder_trades_{ctx.team}",
+        "default": {"_lock": 0},
+        "operations": [
+            {"operation": "update", "value": {"_lock": 0}},
+            {"operation": "pop", "value": str(wonder_trade_slot)},
+        ]
+    }])
+
+    return reply["value"][str(wonder_trade_slot)][1]
 
 def check_correct_save(ctx: PBRContext) -> bool:
     """
@@ -1650,6 +1864,34 @@ async def dolphin_sync_task(ctx: PBRContext) -> None:
                         await check_stargazer_unlock(ctx)
                         await pkmn_queue(ctx)
                         await battle_item_queue(ctx)
+                        if ctx.waiting_for_wonder_trade:
+                            # Game is waiting on receiving a trade.
+                            if ctx.wonder_trade_cooldown_timer <= 0 and f"pokemon_wonder_trades_{ctx.team}" in ctx.stored_data:
+                                # See if there are any available trades that were not sent by this player. If so, try to receive one.
+                                save_file_address = find_save_file_address()
+                                tid = dme.read_byte(save_file_address + 0x124E7) << 8
+                                tid += dme.read_byte(save_file_address + 0x124E0)
+                                sid = read_short(save_file_address + 0x124E5)
+                                full_tid = (sid << 16) + tid
+                                if any(item[0] != full_tid
+                                        for key, item in ctx.stored_data.get(f"pokemon_wonder_trades_{ctx.team}", {}).items()
+                                        if key != "_lock" and json.loads(item[1])["species"] <= 493):
+                                    ctx.queued_received_trade = await wonder_trade_receive(ctx)
+                                    if ctx.queued_received_trade is None:
+                                        ctx.wonder_trade_cooldown_timer = ctx.wonder_trade_cooldown
+                                        ctx.wonder_trade_cooldown *= 2
+                                        ctx.wonder_trade_cooldown += random.randrange(0, 500)
+                                    else:
+                                        ctx.wonder_trade_cooldown = 5000
+                                        logger.info("A Pokémon has been gotten from Wonder Trade! Use /receive_wonder_trade to receive it!")
+                                        ctx.waiting_for_wonder_trade = False
+                                        waiting_for_trade_key = AP_WAITING_FOR_TRADE_KEY % ctx.slot
+                                        queued_received_trade_key = AP_QUEUED_RECEIVED_TRADE_KEY % ctx.slot
+                                        Utils.async_start(ctx.update_server_variable(waiting_for_trade_key, ctx.waiting_for_wonder_trade))
+                                        Utils.async_start(ctx.update_server_variable(queued_received_trade_key, ctx.queued_received_trade))
+                            else:
+                                # Very approximate "time since last loop", but extra delay is fine for this
+                                ctx.wonder_trade_cooldown_timer -= 500
                     else:
                         sleep_time = 5
                         continue

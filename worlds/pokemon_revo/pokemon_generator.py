@@ -138,7 +138,14 @@ def generate_presets(presets: dict[int, Any], lvl: int) -> list[dict[str, Any]]:
             pokemon_sets.append({}) # Padding, ensures that indexes match the mon's dex number.
         else:
             ivs = presets[species]["ivs"] << 2
-            if presets[species]["name"] != id_to_mon[species].removesuffix("-Plant").removesuffix("-Normal").upper():
+            if (
+                (
+                    presets[species]["name"] != id_to_mon[species].removesuffix("-Plant").removesuffix("-Normal").upper()
+                    and species not in [mon_to_id["Nidoran F"], mon_to_id["Nidoran M"]]
+                )
+                or (species == mon_to_id["Nidoran F"] and presets[species]["name"] != "NIDORAN㌩")
+                or (species == mon_to_id["Nidoran M"] and presets[species]["name"] != "NIDORAN㌨")
+            ):
                 ivs = ivs | 0x1 # Set Nickname flag
             pokemon_sets.append({
                 "name": presets[species]["name"],

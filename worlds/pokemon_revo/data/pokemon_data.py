@@ -2239,6 +2239,18 @@ gender_to_bit = {
     "Genderless": 0b10,
 }
 
+id_to_language = {
+    1: "Japanese",
+    2: "English",
+    3: "French",
+    4: "Italian",
+    5: "German",
+    7: "Spanish",
+    8: "Korean",
+}
+
+language_to_id = {**{v: k for k, v in id_to_language.items()}}
+
 pokemon_data = {
     0: {'name': '-----', 'gender': 0, 'hp': 0, 'atk': 0, 'def': 0, 'sp_atk': 0, 'sp_def': 0, 'spd': 0, 'exp_curve':0, 'weight':0, 'type1': 0, 'type2': 0, 'ability1': 0, 'ability2': 0},
     1: {'name': 'Bulbasaur', 'gender': 31, 'hp': 45, 'atk': 49, 'def': 49, 'sp_atk': 65, 'sp_def': 65, 'spd': 45, 'exp_curve':3, 'weight':69, 'type1': 12, 'type2': 3, 'ability1': 65, 'ability2': 0},

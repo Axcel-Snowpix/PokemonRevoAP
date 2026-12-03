@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from collections import defaultdict
 
+import json
+
 BLOCK_ORDERS: dict[int, str] = {
     0: "ABCD",
     1: "ABDC",
@@ -355,6 +357,156 @@ class Gen4Pokemon:
 
         return bytes(output)
 
+    @classmethod
+    def create_from_wonder_trade_json(cls, json_str: str) -> Gen4Pokemon:
+        import time
+        from .pokemon_data import id_to_mon, mon_to_id, language_to_id, move_to_id, move_data
+        from worlds.pokemon_revo.pokemon_generator import pid_to_ability_for_species, pid_to_gender_for_species
+
+        json_data: dict[str, any] = json.loads(json_str)
+        mon = Gen4Pokemon()
+
+        json_values = [
+            "language", "nickname", "personality", "species", "item", "experience", "ivs", "evs",
+            "conditions", "pokerus", "game", "location_met", "level_met", "ball", "moves", "trainer"
+        ]
+        json_to_mon_values = {
+            "language": "language", "nickname": "nickname", "personality": "personality_value",
+            "species": "species", "item": "held_item", "experience": "experience",
+            "ivs": None, "evs": ["hp_ev", "atk_ev", "def_ev", "spe_ev", "spa_ev", "spd_ev"],
+            "conditions": ["cool", "beauty", "cute", "smart", "tough", "sheen"],
+            "pokerus": "pokerus", "game": "game_of_origin", "location_met": "dp_met_loc",
+            "level_met": "met_level", "ball": "pokeball",
+            "moves": None, "trainer": None
+        }
+        # Account for incompatible values.
+        data_in_json = list(json_data.keys())
+
+        if "moves" in data_in_json:
+            for i in range(4):
+                if json_data["moves"][i][0] > 467:
+                    json_data["moves"].pop(i)
+
+            if len(json_data["moves"]) == 0:
+                # No moves available, add Tackle as a failsafe.
+                json_data["moves"].append([move_to_id["Tackle"], move_data[move_to_id["Tackle"]]["pp"], 0])
+            if len(json_data["moves"]) < 4:
+                for _ in range(4 - len(json_data["moves"])):
+                    json_data["moves"].append([0,0,0])
+        else:
+            json_data["moves"] = [[move_to_id["Tackle"], move_data[move_to_id["Tackle"]]["pp"], 0]]
+            for _ in range(3):
+                json_data["moves"].append([0,0,0])
+
+        if "item" in data_in_json and (json_data["item"] > 464 or 112 <= json_data["item"] <= 134):
+            json_data["item"] = 0
+
+        for value in json_values:
+            # Account for optional or accidentaly missed fields.
+            if value in data_in_json:
+                if value == "ivs":
+                    ivs: int = 0
+                    for i in range(6):
+                        ivs += json_data["ivs"][i] << (27 - i * 5)
+                    if (
+                        (
+                            mon.nickname != id_to_mon[mon.species].removesuffix("-Plant").removesuffix("-Normal").upper()
+                            and mon.species not in [mon_to_id["Nidoran F"], mon_to_id["Nidoran M"]]
+                        )
+                        or (mon.species == mon_to_id["Nidoran F"] and mon.nickname != "NIDORAN㌩")
+                        or (mon.species == mon_to_id["Nidoran M"] and mon.nickname != "NIDORAN㌨")
+                    ):
+                        ivs = ivs | 0x1 # Set Nickname flag
+                    mon.ivs = ivs
+                elif value == "moves":
+                    mon.move1 = json_data["moves"][0][0]
+                    mon.move1_pp = json_data["moves"][0][1]
+                    mon.ppup_1 = json_data["moves"][0][2]
+                    mon.move2 = json_data["moves"][1][0]
+                    mon.move2_pp = json_data["moves"][1][1]
+                    mon.ppup_2 = json_data["moves"][1][2]
+                    mon.move3 = json_data["moves"][2][0]
+                    mon.move3_pp = json_data["moves"][2][1]
+                    mon.ppup_3 = json_data["moves"][2][2]
+                    mon.move4 = json_data["moves"][3][0]
+                    mon.move4_pp = json_data["moves"][3][1]
+                    mon.ppup_4 = json_data["moves"][3][2]
+                elif value == "trainer":
+                    mon.trainer_name = json_data["trainer"]["name"]
+                    mon.sid = ((json_data["trainer"]["id"] >> 16) & 0xFFFF)
+                    mon.tid = json_data["trainer"]["id"] & 0xFFFF
+                    mon.met_level += json_data["trainer"]["female"]
+                elif value == "level_met":
+                    mon.__setattr__(json_to_mon_values[value], json_data[value] << 1)
+                elif value == "language":
+                    mon.language = language_to_id[json_data[value]]
+                elif value == "location_met":
+                    if 1 <= mon.game_of_origin <= 5 or 7 <= mon.game_of_origin <= 8:
+                        # Game is RSE, FRLG or HGSS
+                        mon.dp_met_loc = 55 # Pal Park
+                    elif 10 <= mon.game_of_origin <= 12:
+                        # Game is DPPt
+                        mon.dp_met_loc = json_data[value]
+                    else:
+                        mon.dp_met_loc = 2001 # Link Trade
+                elif value == "ball":
+                    if json_data[value] < 1 or json_data[value] > 16:
+                        mon.hgss_pokeball = json_data[value]
+                        mon.pokeball = 4 # Poké Ball
+                    else:
+                        mon.pokeball = json_data[value]
+                elif type(json_to_mon_values[value]) is list:
+                    for i in range(len(json_to_mon_values[value])):
+                        mon.__setattr__(json_to_mon_values[value][i], json_data[value][i])
+                else:
+                    mon.__setattr__(json_to_mon_values[value], json_data[value])
+        mon.ability = pid_to_ability_for_species(mon.personality_value, mon.species)
+        mon.flagsB = pid_to_gender_for_species(mon.personality_value, mon.species) << 13
+        if mon.species == mon_to_id["Unown"] and (1 <= mon.game_of_origin <= 5 or mon.game_of_origin == 15):
+            mon.flagsB += pid_to_gen3_unown_form(mon.personality_value) << 8
+        date = time.localtime(time.time())
+        year_length = len(str(date.tm_year))
+        mon.met_year = int(str(date.tm_year)[year_length - 2:year_length])
+        mon.met_month = date.tm_mon
+        mon.met_day = date.tm_mday
+
+        return mon
+
+    def build_wonder_trade_json(self) -> str:
+        from .pokemon_data import id_to_language
+
+        json_object = {
+            "version": "1",
+            "personality": self.personality_value,
+            "nickname": self.nickname,
+            "language": id_to_language[self.language],
+            "species": self.species,
+            "item": self.held_item,
+            "experience": self.experience,
+            "ability": self.personality_value & 0b1,
+            "ivs": [(self.ivs >> (2 + i * 5)) & 0x1F for i in range(5, -1, -1)],
+            "evs": [self.hp_ev, self.atk_ev, self.def_ev, self.spe_ev, self.spa_ev, self.spd_ev],
+            "conditions": [self.cool, self.beauty, self.cute, self.smart, self.tough, self.sheen],
+            "pokerus": self.pokerus,
+            "location_met": self.dp_met_loc,
+            "level_met": self.met_level >> 1,
+            "game": self.game_of_origin,
+            "ball": self.pokeball if self.hgss_pokeball == 0 else self.hgss_pokeball,
+            "moves": [
+                [self.move1, self.move1_pp, self.ppup_1],
+                [self.move2, self.move2_pp, self.ppup_2],
+                [self.move3, self.move3_pp, self.ppup_3],
+                [self.move4, self.move4_pp, self.ppup_4],
+            ],
+            "trainer": {
+                "name": self.trainer_name,
+                "id": (self.sid << 16) | self.tid,
+                "female": self.met_level & 0b1,
+            },
+        }
+
+        return json.dumps(json_object)
+
     def __repr__(self):
         return f"{self.nickname}: Species {self.species}"
 
@@ -367,6 +519,13 @@ def decode_text(text: bytes, text_length: int) -> str:
         decoded_text += PBR_ENCODING_INVERSE[char]
     return decoded_text
 
+def pid_to_gen3_unown_form(pid: int) -> int:
+    form = pid & 0b11
+    form += ((pid >> 8) & 0b11) << 2
+    form += ((pid >> 16) & 0b11) << 4
+    form += ((pid >> 24) & 0b11) << 6
+
+    return form % 28
 
 # Note 1: PBR also double checks the validity of Pokemon copied from games;
 # however, instead of actually setting the bad_egg flag, it sets bit 0xD.

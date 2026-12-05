@@ -2209,6 +2209,26 @@ berry_to_natural_gift_type = {
     item_to_id['Rowap Berry']: type_to_id["Dark"],
 }
 
+type_to_damage_reduction_berry = {
+    type_to_id["Normal"]: item_to_id["Chilan Berry"],
+    type_to_id["Fighting"]: item_to_id["Chople Berry"],
+    type_to_id["Flying"]: item_to_id["Coba Berry"],
+    type_to_id["Poison"]: item_to_id["Kebia Berry"],
+    type_to_id["Ground"]: item_to_id["Shuca Berry"],
+    type_to_id["Rock"]: item_to_id["Charti Berry"],
+    type_to_id["Bug"]: item_to_id["Tanga Berry"],
+    type_to_id["Ghost"]: item_to_id["Kasib Berry"],
+    type_to_id["Steel"]: item_to_id["Babiri Berry"],
+    type_to_id["Fire"]: item_to_id["Occa Berry"],
+    type_to_id["Water"]: item_to_id["Passho Berry"],
+    type_to_id["Grass"]: item_to_id["Rindo Berry"],
+    type_to_id["Electric"]: item_to_id["Wacan Berry"],
+    type_to_id["Psychic"]: item_to_id["Payapa Berry"],
+    type_to_id["Ice"]: item_to_id["Yache Berry"],
+    type_to_id["Dragon"]: item_to_id["Haban Berry"],
+    type_to_id["Dark"]: item_to_id["Colbur Berry"],
+}
+
 id_to_exp_curve = {
     0: 'medium fast', # n^3
     1: 'erratic',

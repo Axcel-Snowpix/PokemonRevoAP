@@ -337,6 +337,12 @@ EVs: {pkmn.hp_ev}/{pkmn.atk_ev}/{pkmn.def_ev}/{pkmn.spa_ev}/{pkmn.spd_ev}/{pkmn.
             elif box == None or slot == None:
                 logger.info("Error: Please insert the Pokémon's box and slot number into the command.")
                 return
+            elif self.ctx.queued_received_trade is not None:
+                logger.info("There's a trade currently pending. Use /receive_wonder_trade to complete the trade before sending another Pokémon.")
+                return
+            elif self.ctx.waiting_for_wonder_trade:
+                logger.info("There's a trade currently pending. Please wait until you receive a Pokémon before sending another.")
+                return
             try:
                 box = int(box) - 1
                 slot = int(slot) - 1
@@ -406,7 +412,10 @@ EVs: {pkmn.hp_ev}/{pkmn.atk_ev}/{pkmn.def_ev}/{pkmn.spa_ev}/{pkmn.spd_ev}/{pkmn.
                 logger.info("Error: Please load into a save file made for this multiworld first.")
                 return
             elif self.ctx.queued_received_trade is None:
-                logger.info("No Pokémon waiting to be received. Please wait to receive a Pokémon, or send one out if you haven't already.")
+                if self.ctx.waiting_for_wonder_trade:
+                    logger.info("No Pokémon have been found yet. Please wait until a Pokémon has been found before trying again.")
+                else:
+                    logger.info("There is no currently pending trade. Please use /send_wonder_trade to send out a Pokémon first.")
                 return
             save_file_address = find_save_file_address()
             box_idx = 0

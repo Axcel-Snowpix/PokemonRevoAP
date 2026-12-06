@@ -35,12 +35,12 @@ Neither = No Version
 
 Mark if the Player is Currently Borrowing a New Pass from Gateway: 0x125B7
 
-Cyndy's Rental Pass: 0x23A39
-Nate's Rental Pass: 0x24125
-Tommy's Rental Pass: 0x24811
-Daisy's Rental Pass: 0x24EFD
-Joel's Rental Pass: 0x255E9
-Natalie's Rental Pass: 0x25CD5
+Cyndy's Rental Pass Unlock: 0x23A39
+Nate's Rental Pass Unlock: 0x24125
+Tommy's Rental Pass Unlock: 0x24811
+Daisy's Rental Pass Unlock: 0x24EFD
+Joel's Rental Pass Unlock: 0x255E9
+Natalie's Rental Pass Unlock: 0x25CD5
 
 Flags #383-#390: 0x12565
 
@@ -210,6 +210,12 @@ Save Slot Data
 0x22030 - Start of Custom Pass 35
 0x2271C - Start of Custom Pass 36
 0x22E08 - Start of Custom Pass 37
+0x234F4 - Start of Cyndy's Rental Pass
+0x23BE0 - Start of Nate's Rental Pass
+0x242CC - Start of Tommy's Rental Pass
+0x249B8 - Start of Daisy's Rental Pass
+0x250A4 - Start of Joel's Rental Pass
+0x25790 - Start of Natalie's Rental Pass
 
 ///
 

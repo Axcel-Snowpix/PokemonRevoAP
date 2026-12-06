@@ -2292,6 +2292,13 @@ id_to_language = {
 
 language_to_id = {**{v: k for k, v in id_to_language.items()}}
 
+vanilla_cyndy_team = [mon_to_id["Ivysaur"], mon_to_id["Charmeleon"], mon_to_id["Wartortle"], mon_to_id["Dragonair"], mon_to_id["Rhyhorn"], mon_to_id["Pidgeotto"]]
+vanilla_nate_team = [mon_to_id["Grotle"], mon_to_id["Monferno"], mon_to_id["Prinplup"], mon_to_id["Luxio"], mon_to_id["Gabite"], mon_to_id["Staravia"]]
+vanilla_tommy_team = [mon_to_id["Sandslash"], mon_to_id["Haunter"], mon_to_id["Metang"], mon_to_id["Bibarel"], mon_to_id["Rotom"], mon_to_id["Mightyena"]]
+vanilla_daisy_team = [mon_to_id["Beautifly"], mon_to_id["Golbat"], mon_to_id["Bellossom"], mon_to_id["Sneasel"], mon_to_id["Lopunny"], mon_to_id["Lumineon"]]
+vanilla_joel_team = [mon_to_id["Machoke"], mon_to_id["Sudowoodo"], mon_to_id["Piloswine"], mon_to_id["Hypno"], mon_to_id["Camerupt"], mon_to_id["Muk"]]
+vanilla_natalie_team = [mon_to_id["Seadra"], mon_to_id["Togetic"], mon_to_id["Pikachu"], mon_to_id["Dugtrio"], mon_to_id["Vespiquen"], mon_to_id["Cherrim"]]
+
 pokemon_data = {
     0: {'name': '-----', 'gender': 0, 'hp': 0, 'atk': 0, 'def': 0, 'sp_atk': 0, 'sp_def': 0, 'spd': 0, 'exp_curve':0, 'weight':0, 'type1': 0, 'type2': 0, 'ability1': 0, 'ability2': 0},
     1: {'name': 'Bulbasaur', 'gender': 31, 'hp': 45, 'atk': 49, 'def': 49, 'sp_atk': 65, 'sp_def': 65, 'spd': 45, 'exp_curve':3, 'weight':69, 'type1': 12, 'type2': 3, 'ability1': 65, 'ability2': 0},

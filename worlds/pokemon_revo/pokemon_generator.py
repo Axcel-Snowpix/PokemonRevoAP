@@ -183,7 +183,7 @@ def generate_normal_random_pokemon(world: World, lvl: int) -> list[dict[str, Any
             generated_pokemon.append(generate_pokemon_inner(world, species, lvl_moves, tm_moves, lvl))
     return generated_pokemon
 
-def generate_chaotic_random_pokemon(world: World, lvl):
+def generate_chaotic_random_pokemon(world: World, lvl: int):
     # TODO: Remove moves listed in the yaml that the user wont want selected. ie: Splash, Memento
     generated_pokemon: list[dict[str, Any]] = []
     for species in pokemon_data.keys():
@@ -197,6 +197,72 @@ def generate_chaotic_random_pokemon(world: World, lvl):
                     species = 498 + form
             generated_pokemon.append(generate_pokemon_inner(world, species, set(move_data.keys()), set(move_data.keys()), lvl))
     return generated_pokemon
+
+def generate_rental_pass_team(world: World, presets: None, lvl: int, vanilla_team: list):
+    from .data.lvl_30_sets import lvl_30_sets
+
+    generated_team: list[list[int, dict[str, Any]]] = []
+    for num in range(6):
+        species_list = list(range(1, 494))
+        if not world.options.allow_duplicates_in_rental_passes:
+            for mon in generated_team:
+                species_list.remove(mon[0])
+        if lvl <= 30:
+            for mon in range(1, 494):
+                if mon not in list(lvl_30_sets.keys()) and mon in species_list:
+                    species_list.remove(mon)
+        if world.options.rental_pass_max_bst_difference != -1:
+            for mon in range(1, 494):
+                if mon not in species_list:
+                    continue
+                mon_data = pokemon_data[mon]
+                mon_bst = mon_data["hp"] + mon_data["atk"] + mon_data["def"] + mon_data["sp_atk"] + mon_data["sp_def"] + mon_data["spd"]
+                vanilla_data = pokemon_data[vanilla_team[num]]
+                vanilla_bst = vanilla_data["hp"] + vanilla_data["atk"] + vanilla_data["def"] + vanilla_data["sp_atk"] + vanilla_data["sp_def"] + vanilla_data["spd"]
+                bst_range = range(vanilla_bst - world.options.rental_pass_max_bst_difference, vanilla_bst + world.options.rental_pass_max_bst_difference + 1)
+                if mon_bst not in bst_range:
+                    species_list.remove(mon)
+        species = world.random.choice(species_list)
+        mon_data = pokemon_data[species]
+        mon_bst = mon_data["hp"] + mon_data["atk"] + mon_data["def"] + mon_data["sp_atk"] + mon_data["sp_def"] + mon_data["spd"]
+        species_id = species
+        if species == mon_to_id["Wormadam-Plant"]:
+            form = world.random.randint(0,2)
+            if form > 0:
+                species_id = 498 + form
+        if presets is None:
+            lvl_moves: set[int] = set({move for lvl_learned, move in list(level_up_moves[species_id]) if lvl_learned < lvl})
+            tm_moves: set[int] = tm_learnsets[species_id]
+            generated_team.append([species, generate_pokemon_inner(world, species_id, lvl_moves, tm_moves, lvl)])
+        else:
+            ivs = presets[species]["ivs"] << 2
+            if (
+                (
+                    presets[species]["name"] != id_to_mon[species].removesuffix("-Plant").removesuffix("-Normal").upper()
+                    and species not in [mon_to_id["Nidoran F"], mon_to_id["Nidoran M"]]
+                )
+                or (species == mon_to_id["Nidoran F"] and presets[species]["name"] != "NIDORAN㌩")
+                or (species == mon_to_id["Nidoran M"] and presets[species]["name"] != "NIDORAN㌨")
+            ):
+                ivs = ivs | 0x1 # Set Nickname flag
+            generated_team.append([species, {
+                "name": presets[species]["name"],
+                "pid": presets[species]["pid"],
+                "lvl": lvl,
+                "form": presets[species]["form"],
+                "ivs": ivs,
+                "friendship": presets[species]["friendship"],
+                "moves": presets[species]["moves"],
+                "item": presets[species]["item"],
+                "hp_ev": presets[species]["hp_ev"],
+                "atk_ev": presets[species]["atk_ev"],
+                "def_ev": presets[species]["def_ev"],
+                "spe_ev": presets[species]["spe_ev"],
+                "spa_ev": presets[species]["spa_ev"],
+                "spd_ev": presets[species]["spd_ev"],
+                "pokeball": presets[species]["pokeball"],
+            }])
+    return generated_team
 
 def generate_pokemon_inner(world: World, species: int, lvl_moves: set[int], tm_moves: set[int], lvl: int) -> dict[str, Any]:
     logger = logging.getLogger()
@@ -272,12 +338,6 @@ def generate_pokemon_inner(world: World, species: int, lvl_moves: set[int], tm_m
     # Copy move data.
     move_data_mod = {**{k: v for k, v in move_data.items() if k in (lvl_moves | tm_moves)}}
     moves_list = list(move_data_mod.keys())
-    # Apply Technician Power Boost
-    if ability_to_id["Technician"] == ability:
-        for k, v in move_data_mod.items():
-            power = v['power']
-            if power <= 60:
-                move_data_mod[k]['power'] = int(power * 1.5)
     # Set Return and Frustration's Base Powers.
     if move_to_id["Return"] in moves_list:
         return_bp = int(max(friendship // 2.5, 1))
@@ -313,24 +373,6 @@ def generate_pokemon_inner(world: World, species: int, lvl_moves: set[int], tm_m
     if ability == ability_to_id['Normalize']:
         for id in list(move_data_mod.keys()):
             move_data_mod[id]['type'] = type_to_id['Normal']
-        logger.info("Set all moves to Normal Type.")
-    # Recalculate BP for fixed multi-hit Moves
-    if move_to_id["Bonemerang"] in moves_list:
-        bonemerang_one_hit_bp = move_data_mod[move_to_id["Bonemerang"]]['power']
-        move_data_mod[move_to_id["Bonemerang"]]['power'] = bonemerang_one_hit_bp * 2
-    if move_to_id["Double Hit"] in moves_list:
-        double_hit_one_hit_bp = move_data_mod[move_to_id["Double Hit"]]['power']
-        move_data_mod[move_to_id["Double Hit"]]['power'] = double_hit_one_hit_bp * 2
-    # Calculate BP for random multi-hit Moves
-    average_number_multi_hits = 3
-    if ability_to_id["Skill Link"] == ability:
-        average_number_multi_hits = 5
-    else:
-        average_number_multi_hits = 3
-    for k, v in move_data_mod.items():
-        if k in multhit_moves:
-            power = v['power']
-            move_data_mod[k]['power'] = int(power * average_number_multi_hits)
     # Force BP variable moves to average.
     if move_to_id["Magnitude"] in moves_list:
         move_data_mod[move_to_id["Magnitude"]]['power'] = 70
@@ -350,6 +392,28 @@ def generate_pokemon_inner(world: World, species: int, lvl_moves: set[int], tm_m
         move_data_mod[move_to_id["Reversal"]]['power'] = 80
     if move_to_id["Punishment"] in moves_list: # 60 + 20 Per Increasced Stage of Target
         move_data_mod[move_to_id["Punishment"]]['power'] = 60
+    # Apply Technician Power Boost
+    if ability_to_id["Technician"] == ability:
+        for k, v in move_data_mod.items():
+            power = v['power']
+            if power <= 60:
+                move_data_mod[k]['power'] = int(power * 1.5)
+    # Recalculate BP for fixed multi-hit Moves
+    if move_to_id["Bonemerang"] in moves_list:
+        bonemerang_one_hit_bp = move_data_mod[move_to_id["Bonemerang"]]['power']
+        move_data_mod[move_to_id["Bonemerang"]]['power'] = bonemerang_one_hit_bp * 2
+    if move_to_id["Double Hit"] in moves_list:
+        double_hit_one_hit_bp = move_data_mod[move_to_id["Double Hit"]]['power']
+        move_data_mod[move_to_id["Double Hit"]]['power'] = double_hit_one_hit_bp * 2
+    # Calculate BP for random multi-hit Moves
+    if ability_to_id["Skill Link"] == ability:
+        average_number_multi_hits = 5
+    else:
+        average_number_multi_hits = 3
+    for k, v in move_data_mod.items():
+        if k in multhit_moves:
+            power = v['power']
+            move_data_mod[k]['power'] = int(power * average_number_multi_hits)
     # TODO: Deal damaging moves with fixed damage so that they aren't picked for things like Guts
     # (either by artificially making them status moves, double checking when needed, etc).
     

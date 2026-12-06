@@ -109,6 +109,14 @@ PKMN_BOXES_OFFSET = 0x5F8
 # Size of a Pokémon Box
 PKMN_BOX_SIZE = 0xFF0
 
+# Offset for the Start of Each Rental Pass
+CYNDY_PASS_OFFSET = 0x234F4
+NATE_PASS_OFFSET = 0x23BE0
+TOMMY_PASS_OFFSET = 0x242CC
+DAISY_PASS_OFFSET = 0x249B8
+JOEL_PASS_OFFSET = 0x250A4
+NATALIE_PASS_OFFSET = 0x25790
+
 # The expected index for the following Pokémon that should be received.
 PKMN_EXPECTED_IDX_OFFSET = 0x6902D
 
@@ -1804,6 +1812,101 @@ def check_correct_save(ctx: PBRContext) -> bool:
                 if len(str(box_idx + 1)) > 1:
                     write_short(box_start_address + 0xA, int.from_bytes(str(box_idx + 1)[1:2].encode("utf-8"), byteorder="big"))
                 box_idx += 1
+            # Set Rental Pass Teams
+            if ctx.slot_data["randomize_rental_pass_pokemon"]:
+                rental_passes_offsets = [
+                    CYNDY_PASS_OFFSET, NATE_PASS_OFFSET, TOMMY_PASS_OFFSET,
+                    DAISY_PASS_OFFSET, JOEL_PASS_OFFSET, NATALIE_PASS_OFFSET
+                ]
+                rental_pass_teams = [
+                    ctx.slot_data["cyndy_team"], ctx.slot_data["nate_team"], ctx.slot_data["tommy_team"],
+                    ctx.slot_data["daisy_team"], ctx.slot_data["joel_team"], ctx.slot_data["natalie_team"]
+                ]
+                for rental_pass in range(6):
+                    for mon in range(6):
+                        pkmn_slot_offset = rental_passes_offsets[rental_pass] + BATTLE_PASS_PKMN_OFFSET + (PKMN_SIZE + 4) * mon
+                        species = rental_pass_teams[rental_pass][mon][0]
+                        pkmn_data = rental_pass_teams[rental_pass][mon][1]
+                        tid = dme.read_byte(save_file_address + 0x124E7) << 8
+                        tid += dme.read_byte(save_file_address + 0x124E0)
+                        sid = read_short(save_file_address + 0x124E5)
+                        if id_to_exp_curve[pokemon_data[species]["exp_curve"]] == "medium fast":
+                            exp = pkmn_data["lvl"] ** 3
+                        elif id_to_exp_curve[pokemon_data[species]["exp_curve"]] == "erratic":
+                            if pkmn_data["lvl"] < 50:
+                                exp = int(pkmn_data["lvl"] ** 3 * (100 - pkmn_data["lvl"]) // 50)
+                            elif pkmn_data["lvl"] < 68:
+                                exp = int(pkmn_data["lvl"] ** 3 * (150 - pkmn_data["lvl"]) // 100)
+                            elif pkmn_data["lvl"] < 98:
+                                exp = int(pkmn_data["lvl"] ** 3 * ((1911 - 10 * pkmn_data["lvl"]) // 3) // 500)
+                            else: # elif pkmn_data["lvl"] <= 100:
+                                exp = int(pkmn_data["lvl"] ** 3 * (160 - pkmn_data["lvl"]) // 100)
+                        elif id_to_exp_curve[pokemon_data[species]["exp_curve"]] == "fluctuating":
+                            if pkmn_data["lvl"] < 15:
+                                exp = int(pkmn_data["lvl"] ** 3 * (((pkmn_data["lvl"] + 1) // 3) + 24) // 50)
+                            elif pkmn_data["lvl"] < 36:
+                                exp = int(pkmn_data["lvl"] ** 3 * (pkmn_data["lvl"] + 14) // 50)
+                            else: # elif pkmn_data["lvl"] <= 100:
+                                exp = int(pkmn_data["lvl"] ** 3 * ((pkmn_data["lvl"] // 2) + 32) // 50)
+                        elif id_to_exp_curve[pokemon_data[species]["exp_curve"]] == "medium slow":
+                            exp = int(6/5 * (pkmn_data["lvl"] ** 3) - 15*(pkmn_data["lvl"] ** 2) + 100*pkmn_data["lvl"] - 140)
+                        elif id_to_exp_curve[pokemon_data[species]["exp_curve"]] == "fast":
+                            exp = int(4*(pkmn_data["lvl"] ** 3) // 5)
+                        else: # elif id_to_exp_curve[pokemon_data[species]["exp_curve"]] == "slow":
+                            exp = int(5*(pkmn_data["lvl"] ** 3) // 4)
+                        flagsB = pid_to_gender_for_species(pkmn_data["pid"], species) << 13
+                        flagsB += pkmn_data["form"] << 8
+                        date = time.localtime(time.time())
+                        # I know, I could just do [2:4] and it'd work just fine, but I'll be damned if I'm not accounting
+                        # for the miniscule chance that someone plays this in a year with 5 digits or more. (also doing this is really funny).
+                        year_length = len(str(date.tm_year))
+                        met_year = int(str(date.tm_year)[year_length - 2:year_length])
+                        pkmn = Gen4Pokemon(
+                            personality_value=pkmn_data["pid"],
+                        
+                            # Block A
+                            species=species,
+                            held_item=pkmn_data["item"],
+                            sid=sid,
+                            tid=tid,
+                            experience=exp,
+                            friendship=pkmn_data["friendship"],
+                            ability=pid_to_ability_for_species(pkmn_data["pid"], species),
+                            language=2, # English
+                            hp_ev=pkmn_data["hp_ev"],
+                            atk_ev=pkmn_data["atk_ev"],
+                            def_ev=pkmn_data["def_ev"],
+                            spe_ev=pkmn_data["spe_ev"],
+                            spa_ev=pkmn_data["spa_ev"],
+                            spd_ev=pkmn_data["spd_ev"],
+                        
+                            # Block B
+                            move1=pkmn_data["moves"][0],
+                            move2=pkmn_data["moves"][1],
+                            move3=pkmn_data["moves"][2],
+                            move4=pkmn_data["moves"][3],
+                            # Note: May need to change this if we add PP Ups.
+                            move1_pp=move_data[pkmn_data["moves"][0]]["pp"],
+                            move2_pp=move_data[pkmn_data["moves"][1]]["pp"],
+                            move3_pp=move_data[pkmn_data["moves"][2]]["pp"],
+                            move4_pp=move_data[pkmn_data["moves"][3]]["pp"],
+                            ivs=pkmn_data["ivs"],
+                            flagsB=flagsB,
+                        
+                            # Block C
+                            nickname=pkmn_data["name"],
+                            game_of_origin=0x10, # Battle Revolution
+                        
+                            # Block D
+                            trainer_name="PKTOPIA",
+                            met_year=met_year,
+                            met_month=date.tm_mon,
+                            met_day=date.tm_mday,
+                            dp_met_loc=0x37, # Pal Park
+                            pokeball=pkmn_data["pokeball"],
+                            met_level=pkmn_data["lvl"] << 1,
+                        )
+                        dme.write_bytes(save_file_address + pkmn_slot_offset, pkmn.build_binary())
             if not ctx.correct_save:
                 logger.info(CONNECTION_CONNECTED_SAVE_STATUS)
                 ctx.correct_save = True

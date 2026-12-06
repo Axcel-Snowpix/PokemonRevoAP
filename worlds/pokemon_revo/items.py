@@ -6,7 +6,10 @@ from Utils import logging
 
 from BaseClasses import Item, ItemClassification
 
-from .data.pokemon_data import mon_to_id, mon_list
+from .data.pokemon_data import (
+    mon_to_id, mon_list, vanilla_cyndy_team, vanilla_nate_team,
+    vanilla_tommy_team, vanilla_daisy_team, vanilla_joel_team, vanilla_natalie_team
+)
 from .data.lvl_30_sets import lvl_30_sets
 
 if TYPE_CHECKING:
@@ -143,6 +146,20 @@ def get_random_filler_item_name(world: PBRWorld, itempool) -> str:
                 include_duplicate_mons = True
     group = item_group_pool[world.random.randrange(0,len(item_group_pool))]
     item_list = []
+    rental_pass_mons = []
+    if not world.options.randomize_rental_pass_pokemon:
+        rental_pass_mons = (
+            vanilla_cyndy_team + vanilla_nate_team + vanilla_tommy_team
+            + vanilla_daisy_team + vanilla_joel_team + vanilla_natalie_team
+        )
+    else:
+        rental_pass_teams = [
+            world.cyndy_team, world.nate_team, world.tommy_team,
+            world.daisy_team, world.joel_team, world.natalie_team
+        ]
+        for team in rental_pass_teams:
+            for pokemon in team:
+                rental_pass_mons.append(pokemon[0])
     for item, data in ITEM_TABLE.items():
         if data.group == "Pokémon":
             if item == "Deoxys":
@@ -173,6 +190,9 @@ def get_random_filler_item_name(world: PBRWorld, itempool) -> str:
                 ) and (
                     species_id in list(lvl_30_sets.keys())
                     or not world.options.weaker_pokemon
+                ) and (
+                    species_id not in rental_pass_mons
+                    or not world.options.exclude_rental_pass_pokemon_from_item_pool
                 ))
             )
         ):

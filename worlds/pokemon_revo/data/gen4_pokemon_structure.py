@@ -473,7 +473,7 @@ class Gen4Pokemon:
         return mon
 
     def build_wonder_trade_json(self) -> str:
-        from .pokemon_data import id_to_language
+        from .pokemon_data import id_to_language, pokemon_data
 
         json_object = {
             "version": "1",
@@ -483,7 +483,7 @@ class Gen4Pokemon:
             "species": self.species,
             "item": self.held_item,
             "experience": self.experience,
-            "ability": self.personality_value & 0b1,
+            "ability": self.personality_value & 0b1 if pokemon_data[self.species]["ability2"] != 0 else 0,
             "ivs": [(self.ivs >> (2 + i * 5)) & 0x1F for i in range(5, -1, -1)],
             "evs": [self.hp_ev, self.atk_ev, self.def_ev, self.spe_ev, self.spa_ev, self.spd_ev],
             "conditions": [self.cool, self.beauty, self.cute, self.smart, self.tough, self.sheen],

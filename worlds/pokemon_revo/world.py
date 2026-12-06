@@ -3,6 +3,7 @@ from collections.abc import Mapping
 from typing import Any, ClassVar, Optional
 
 import json
+import logging
 
 from worlds.AutoWorld import World
 import settings
@@ -13,7 +14,7 @@ from . import options as pbr_options  # rename due to a name conflict with World
 from .items import ITEM_TABLE, item_name_groups
 from .locations import LOCATION_TABLE, location_name_groups
 from .rom import PBRPatch
-from .pokemon_generator import generate_chaotic_random_pokemon, generate_normal_random_pokemon, generate_presets
+from .pokemon_generator import generate_chaotic_random_pokemon, generate_normal_random_pokemon, generate_presets, generate_rental_pass_team
 
 class PBRSettings(settings.Group):
     class PBRRomFile(settings.UserFilePath):
@@ -54,6 +55,13 @@ class PBRWorld(World):
     origin_region_name = "Menu"
     
     generated_pokemon: list[dict[str, Any]]
+
+    cyndy_team: list[list[int, dict[str, Any]]] = []
+    nate_team: list[list[int, dict[str, Any]]] = []
+    tommy_team: list[list[int, dict[str, Any]]] = []
+    daisy_team: list[list[int, dict[str, Any]]] = []
+    joel_team: list[list[int, dict[str, Any]]] = []
+    natalie_team: list[list[int, dict[str, Any]]] = []
     
 
     @staticmethod
@@ -64,15 +72,41 @@ class PBRWorld(World):
     def generate_early(self) -> None:
         # Generate the Pokemon that can be given out at level in yaml.
         if self.options.weaker_pokemon:
-            from .data.lvl_30_sets import lvl_30_sets as presets
             lvl = 30
         else:
-            from .data.lvl_50_sets import lvl_50_sets as presets
             lvl = 50
         if self.options.pokemon_set_type == "presets":
+            if lvl == 30:
+                from .data.lvl_30_sets import lvl_30_sets as presets
+            else: # elif lvl == 50
+                from .data.lvl_50_sets import lvl_50_sets as presets
             self.generated_pokemon = generate_presets(presets, lvl)
         else: # elif self.options.pokemon_set_type == "randomized"
+            presets = None
             self.generated_pokemon = generate_normal_random_pokemon(self, lvl)
+
+        # Generate Rental Pass Teams.
+        if self.options.randomize_rental_pass_pokemon:
+            from .data.pokemon_data import (
+                vanilla_cyndy_team, vanilla_nate_team, vanilla_tommy_team,
+                vanilla_daisy_team, vanilla_joel_team, vanilla_natalie_team
+            )
+            logger = logging.getLogger()
+
+            self.cyndy_team = generate_rental_pass_team(self, presets, lvl, vanilla_cyndy_team)
+            self.nate_team = generate_rental_pass_team(self, presets, lvl, vanilla_nate_team)
+            self.tommy_team = generate_rental_pass_team(self, presets, lvl, vanilla_tommy_team)
+            self.daisy_team = generate_rental_pass_team(self, presets, lvl, vanilla_daisy_team)
+            self.joel_team = generate_rental_pass_team(self, presets, lvl, vanilla_joel_team)
+            self.natalie_team = generate_rental_pass_team(self, presets, lvl, vanilla_natalie_team)
+
+            logger.info(f"Cyndy's Team: {self.cyndy_team}")
+            logger.info(f"Nate's Team: {self.nate_team}")
+            logger.info(f"Tommy's Team: {self.tommy_team}")
+            logger.info(f"Daisy's Team: {self.daisy_team}")
+            logger.info(f"Joel's Team: {self.joel_team}")
+            logger.info(f"Natalie's Team: {self.natalie_team}")
+
         re_gen_passthrough = getattr(self.multiworld, "re_gen_passthrough", {})
         if re_gen_passthrough and self.game in re_gen_passthrough:
             slot_data: dict[str, Any] = re_gen_passthrough[self.game]
@@ -114,6 +148,12 @@ class PBRWorld(World):
     def fill_slot_data(self) -> Mapping[str, Any]:
         slot_data = {
             "pokemon_data": self.generated_pokemon,
+            "cyndy_team": self.cyndy_team,
+            "nate_team": self.nate_team,
+            "tommy_team": self.tommy_team,
+            "daisy_team": self.daisy_team,
+            "joel_team": self.joel_team,
+            "natalie_team": self.natalie_team,
             **self.options.as_dict(
                 "death_link",
                 "death_link_mode",
@@ -126,7 +166,9 @@ class PBRWorld(World):
                 "remove_goal_locations",
                 "randomize_rental_passes",
                 "battlesanity",
-                "ds_game_version"
+                "randomize_rental_pass_pokemon",
+                "ds_game_version",
+                toggles_as_bools=True
             ),
         }
         return slot_data

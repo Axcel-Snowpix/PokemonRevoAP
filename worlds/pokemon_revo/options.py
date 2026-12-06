@@ -112,7 +112,7 @@ class RemoveGoalLocations(DefaultOnToggle):
 class StartingColosseumAmount(NamedRange):
     """
     The number of random Colosseums you will start with.
-    Set to Vanilla to begin with the vanilla starter Colosseums (Gateway and Main Street Colosseums).
+    Set this to "Vanilla" to begin with the vanilla starter Colosseums (Gateway and Main Street Colosseums).
     """
     display_name = "Starting Colosseum Amount"
     range_start = 1
@@ -167,9 +167,45 @@ class Battlesanity(DefaultOnToggle):
     """
     display_name = "Battlesanity"
 
+class RandomizeRentalPassPokemon(Toggle):
+    """
+    Randomizes the Pokémon in each Rental Pass.
+
+    The Pokémon's sets will be based on other options.
+    """
+    display_name = "Randomize Rental Pass Pokémon"
+
+class AllowDuplicatesInRentalPasses(Toggle):
+    """
+    Determines whether Rental Passes can have multiple Pokémon of the same species.
+
+    This option only matters if Randomize Rental Pass Pokémon is enabled.
+    """
+    display_name = "Allow Duplicates in Rental Passes"
+
+class RentalPassMaxBSTDifference(NamedRange):
+    """
+    Determines the maximum difference in Base Stat Total a Pokémon in a Rental Pass
+    can have compared to its vanilla counterpart.
+    Set this to "Disabled" to allow any Pokémon regardless of BST.
+
+    This option only matters if Randomize Rental Pass Pokémon is enabled.
+    """
+    display_name = "Rental Pass Max BST Difference"
+    range_start = 1
+    range_end = 100
+    special_range_names = {"disabled": -1}
+    default = "disabled"
+
+class ExcludeRentalPassPokemonFromItemPool(Toggle):
+    """
+    Ensures that Pokémon that are in a Rental Pass' team will not be added to the item pool.
+    """
+    display_name = "Exclude Rental Pass Pokémon From Item Pool"
+
 class PokemonSetType(Choice):
     """
-    Determines what type of set Pokémon in the item pool will have.
+    Determines what type of set randomized Pokémon will have.
 
     Presets: Pokémon will have presets made for Archipelago.
     Randomized: Pokémon will have randomly generated sets.
@@ -181,7 +217,7 @@ class PokemonSetType(Choice):
 
 class WeakerPokemon(Toggle):
     """
-    Sets Pokémon in the item pool to level 30 instead of 50, and limits available species to weaker ones.
+    Sets randomized Pokémon to level 30 instead of 50, and limits available species to weaker ones.
     This allows you to better match the opponent's strength and increase the game's difficulty.
     """
     display_name = "Weaker Pokémon"
@@ -308,6 +344,10 @@ class PBROptions(PerGameCommonOptions):
     randomize_rental_passes: RandomizeRentalPasses
     starting_rental_pass: StartingRentalPass
     battlesanity: Battlesanity
+    randomize_rental_pass_pokemon: RandomizeRentalPassPokemon
+    allow_duplicates_in_rental_passes: AllowDuplicatesInRentalPasses
+    rental_pass_max_bst_difference: RentalPassMaxBSTDifference
+    exclude_rental_pass_pokemon_from_item_pool: ExcludeRentalPassPokemonFromItemPool
     pokemon_set_type: PokemonSetType
     weaker_pokemon: WeakerPokemon
     pokemon_weight: PokemonWeight
@@ -330,11 +370,20 @@ option_groups = [
     ),
     OptionGroup(
         "Main Options",
-        [StartingColosseumAmount, StartingColosseumPool, RandomizeRentalPasses, StartingRentalPass, Battlesanity],
+        [StartingColosseumAmount, StartingColosseumPool, Battlesanity],
+    ),
+    OptionGroup(
+        "Rental Pass Options",
+        [
+            RandomizeRentalPasses, StartingRentalPass, RandomizeRentalPassPokemon,
+            AllowDuplicatesInRentalPasses, RentalPassMaxBSTDifference, ExcludeRentalPassPokemonFromItemPool
+        ]
     ),
     OptionGroup(
         "Pokémon Set Options",
-        [PokemonSetType, WeakerPokemon],
+        [
+            PokemonSetType, WeakerPokemon
+        ],
     ),
     OptionGroup(
         "Filler Item Options",

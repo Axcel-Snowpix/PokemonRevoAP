@@ -1468,9 +1468,7 @@ async def check_locations(ctx: PBRContext) -> None:
                     ctx.locations_checked.add(data.code)
 
         # Send the list of newly-checked locations to the server.
-        locations_checked = ctx.locations_checked.difference(ctx.checked_locations)
-        if locations_checked:
-            await ctx.send_msgs([{"cmd": "LocationChecks", "locations": locations_checked}])
+        await ctx.check_locations(ctx.locations_checked)
 
 
 async def check_stargazer_unlock(ctx: PBRContext) -> None:

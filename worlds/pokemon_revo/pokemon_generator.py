@@ -166,7 +166,7 @@ def generate_presets(presets: dict[int, Any], lvl: int) -> list[dict[str, Any]]:
             })
     return pokemon_sets
     
-def generate_normal_random_pokemon(world: World, lvl: int) -> list[dict[str, Any]]:
+def generate_random_pokemon(world: World, lvl: int, allow_any_move: bool) -> list[dict[str, Any]]:
     # TODO: Remove moves listed in the yaml that the user wont want selected. ie: Splash, Memento
     generated_pokemon: list[dict[str, Any]] = []
     for species in pokemon_data.keys():
@@ -178,27 +178,16 @@ def generate_normal_random_pokemon(world: World, lvl: int) -> list[dict[str, Any
                 form = world.random.randint(0,2)
                 if form > 0:
                     species = 498 + form
-            lvl_moves: set[int] = set({move for lvl_learned, move in list(level_up_moves[species]) if lvl_learned < lvl})
-            tm_moves: set[int] = tm_learnsets[species]
+            if allow_any_move:
+                lvl_moves = set(move_data.keys())
+                tm_moves = set(move_data.keys())
+            else:
+                lvl_moves: set[int] = set({move for lvl_learned, move in list(level_up_moves[species]) if lvl_learned < lvl})
+                tm_moves: set[int] = tm_learnsets[species]
             generated_pokemon.append(generate_pokemon_inner(world, species, lvl_moves, tm_moves, lvl))
     return generated_pokemon
 
-def generate_chaotic_random_pokemon(world: World, lvl: int):
-    # TODO: Remove moves listed in the yaml that the user wont want selected. ie: Splash, Memento
-    generated_pokemon: list[dict[str, Any]] = []
-    for species in pokemon_data.keys():
-        if id_to_mon[species] == "Deoxys-Attack":
-            break
-        else:
-            # Wormadam form needs to be decided here so that the moveset can be set accordingly.
-            if species == mon_to_id["Wormadam-Plant"]:
-                form = world.random.randint(0,2)
-                if form > 0:
-                    species = 498 + form
-            generated_pokemon.append(generate_pokemon_inner(world, species, set(move_data.keys()), set(move_data.keys()), lvl))
-    return generated_pokemon
-
-def generate_rental_pass_team(world: World, presets: None, lvl: int, vanilla_team: list):
+def generate_rental_pass_team(world: World, presets: None, lvl: int, vanilla_team: list, allow_any_move: bool):
     from .data.lvl_30_sets import lvl_30_sets
 
     generated_team: list[list[int, dict[str, Any]]] = []
@@ -231,8 +220,12 @@ def generate_rental_pass_team(world: World, presets: None, lvl: int, vanilla_tea
             if form > 0:
                 species_id = 498 + form
         if presets is None:
-            lvl_moves: set[int] = set({move for lvl_learned, move in list(level_up_moves[species_id]) if lvl_learned < lvl})
-            tm_moves: set[int] = tm_learnsets[species_id]
+            if allow_any_move:
+                lvl_moves = set(move_data.keys())
+                tm_moves = set(move_data.keys())
+            else:
+                lvl_moves: set[int] = set({move for lvl_learned, move in list(level_up_moves[species]) if lvl_learned < lvl})
+                tm_moves: set[int] = tm_learnsets[species]
             generated_team.append([species, generate_pokemon_inner(world, species_id, lvl_moves, tm_moves, lvl)])
         else:
             ivs = presets[species]["ivs"] << 2

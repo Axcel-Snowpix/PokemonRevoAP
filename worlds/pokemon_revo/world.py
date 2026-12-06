@@ -14,7 +14,7 @@ from . import options as pbr_options  # rename due to a name conflict with World
 from .items import ITEM_TABLE, item_name_groups
 from .locations import LOCATION_TABLE, location_name_groups
 from .rom import PBRPatch
-from .pokemon_generator import generate_chaotic_random_pokemon, generate_normal_random_pokemon, generate_presets, generate_rental_pass_team
+from .pokemon_generator import generate_random_pokemon, generate_presets, generate_rental_pass_team
 
 class PBRSettings(settings.Group):
     class PBRRomFile(settings.UserFilePath):
@@ -83,7 +83,7 @@ class PBRWorld(World):
             self.generated_pokemon = generate_presets(presets, lvl)
         else: # elif self.options.pokemon_set_type == "randomized"
             presets = None
-            self.generated_pokemon = generate_normal_random_pokemon(self, lvl)
+            self.generated_pokemon = generate_random_pokemon(self, lvl, False)
 
         # Generate Rental Pass Teams.
         if self.options.randomize_rental_pass_pokemon:
@@ -93,12 +93,12 @@ class PBRWorld(World):
             )
             logger = logging.getLogger()
 
-            self.cyndy_team = generate_rental_pass_team(self, presets, lvl, vanilla_cyndy_team)
-            self.nate_team = generate_rental_pass_team(self, presets, lvl, vanilla_nate_team)
-            self.tommy_team = generate_rental_pass_team(self, presets, lvl, vanilla_tommy_team)
-            self.daisy_team = generate_rental_pass_team(self, presets, lvl, vanilla_daisy_team)
-            self.joel_team = generate_rental_pass_team(self, presets, lvl, vanilla_joel_team)
-            self.natalie_team = generate_rental_pass_team(self, presets, lvl, vanilla_natalie_team)
+            self.cyndy_team = generate_rental_pass_team(self, presets, lvl, vanilla_cyndy_team, False)
+            self.nate_team = generate_rental_pass_team(self, presets, lvl, vanilla_nate_team, False)
+            self.tommy_team = generate_rental_pass_team(self, presets, lvl, vanilla_tommy_team, False)
+            self.daisy_team = generate_rental_pass_team(self, presets, lvl, vanilla_daisy_team, False)
+            self.joel_team = generate_rental_pass_team(self, presets, lvl, vanilla_joel_team, False)
+            self.natalie_team = generate_rental_pass_team(self, presets, lvl, vanilla_natalie_team, False)
 
             logger.info(f"Cyndy's Team: {self.cyndy_team}")
             logger.info(f"Nate's Team: {self.nate_team}")

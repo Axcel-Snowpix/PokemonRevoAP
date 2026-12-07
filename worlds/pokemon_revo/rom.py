@@ -4,6 +4,9 @@ import bsdiff4
 import pkgutil
 import shutil
 import json
+import psutil
+import subprocess
+import Utils
 from typing import Dict, Any
 
 from worlds.Files import APAutoPatchInterface
@@ -38,6 +41,7 @@ class PBRPatch(APAutoPatchInterface):
         options = json.loads(self.get_file("options.json").decode("utf-8"))
         base_dol_patch = pkgutil.get_data(__name__[:__name__.rfind('.')], "patches/base_dol_patch.bsdiff")
         common_patch = pkgutil.get_data(__name__[:__name__.rfind('.')], "patches/common_fsys_patch.bsdiff")
+        dolphin_path = get_settings().pokemon_battle_revolution_settings.dolphin_path
         iso_path = get_settings().pokemon_battle_revolution_settings.rom_file
 
         extractor = disc_riider_py.WiiIsoExtractor(iso_path)
@@ -82,6 +86,8 @@ class PBRPatch(APAutoPatchInterface):
         print("Rebuilding Complete.")
         shutil.rmtree(pbr_temp)
 
+        Utils.asyncio.run(self.launch_dolphin_async(dolphin_path, target))
+
     def __init__(self, *args: Any, **kwargs: Any):
         super().__init__(*args, **kwargs)
         self.files = {}
@@ -114,3 +120,37 @@ class PBRPatch(APAutoPatchInterface):
     def write_file(self, file_name: str, file: bytes) -> None:
         """ Writes a file to the patch container, to be retrieved upon patching. """
         self.files[file_name] = file
+
+    def check_emulator_process_open(self) -> bool:
+        for proc in psutil.process_iter():
+            if "dolphin" in proc.name().lower():
+                return True
+        return False
+
+    async def launch_dolphin_async(self, path: str, rom: str):
+        """
+        Launches the emulator process if not already running.
+
+        :param rom: The rom to load into emulator when starting the process,
+            if 'None' the process won't load any rom.
+        """
+        if not get_settings().pokemon_battle_revolution_settings.auto_start:
+            return
+
+        if self.check_emulator_process_open():
+            return
+
+        if Utils.is_linux and path in ["", "./"]:
+            raise ValueError("The emulator path is not set, please update the host.yaml file with the emulator path.")
+
+        args = [path]
+        if rom:
+            args.append(f"--exec={rom}")
+
+        subprocess.Popen(
+            args,
+            cwd=None,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL
+        )

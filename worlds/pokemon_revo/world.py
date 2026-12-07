@@ -22,7 +22,17 @@ class PBRSettings(settings.Group):
         copy_to = "Pokemon Battle Revolution (USA).iso"
         md5s = [PBRPatch.hash]
 
+    class DolphinPath(settings.UserFilePath):
+        """
+        Dolphin executable path. Automatically starts rom upon patching completion.
+        If using Flatpak, specify the path here.
+        """
+        is_exe = True
+        description = "Dolphin executable path. If using Flatpak, specify this path instead."
+
     rom_file: PBRRomFile = PBRRomFile(PBRRomFile.copy_to)
+    dolphin_path: DolphinPath = DolphinPath(DolphinPath.copy_to)
+    auto_start: bool = True
 
 class PBRWorld(World):
     """
